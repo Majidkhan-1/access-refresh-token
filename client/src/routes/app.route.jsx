@@ -2,9 +2,9 @@ import {createBrowserRouter} from 'react-router'
 import Register from '../features/auth/pages/Register'
 import Profile from '../features/auth/pages/Profile'
 
-const router = createBrowserRouter([
+export const router = createBrowserRouter([
     {
-        path:"",
+        path:"/register",
         element:<Register/>
     },
     {
@@ -13,4 +13,3 @@ const router = createBrowserRouter([
     }
 ]);
 
-export default router;

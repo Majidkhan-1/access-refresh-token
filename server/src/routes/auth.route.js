@@ -1,131 +1,147 @@
 import { Router } from "express";
 import userModel from "../models/user.model.js";
-import bcrypt from 'bcrypt'
+import bcrypt from "bcrypt";
 import { generateTokens, verifyAccessToken, verifyRefreshToken } from "../utils/auth.js";
 
 const router = Router();
 
 
-router.post('/register',async (req,res)=>{
-    const {name,email,password} = req.body;
+/**
+ * @POST /api/auth/register
+ */
+router.post("/register", async (req, res) => {
 
-    let userAlreadyExists = await userModel.findOne({email});
+    const { name, email, password } = req.body
 
-    if(userAlreadyExists){
+    const isUserExists = await userModel.findOne({ email })
+
+    if (isUserExists) {
         return res.status(400).json({
-            message:"user already exists!",
-            errors:[
+            message: "User already exists",
+            errors: [
                 {
-                    field:"email",
-                    message:"user already exists!"
+                    path: "email",
+                    message: "User already exists"
                 }
             ]
         })
-    };
+    }
 
     const user = await userModel.create({
         name,
         email,
-        password:await bcrypt.hash(password,13)
-    });
+        password: await bcrypt.hash(password, 12)
+    })
 
-    const {accessToken,refreshToken} = generateTokens({userId:user._id});
-
-    user.refreshToken = refreshToken;
-    await user.save();
+    const { accessToken, refreshToken } = generateTokens({ userId: user._id })
 
 
-    res.cookie("refreshToken",refreshToken,{
-        httpOnly:true,
-    });
+    user.refreshToken = refreshToken
+    await user.save()
+
+    res.cookie("refreshToken", refreshToken, {
+        httpOnly: true,
+    })
 
     res.status(201).json({
-    message:"user registered successfully",
-    data:{
-        user:{
-            name:user.name,
-            email:user.email
-        }
-    },
-    accessToken:accessToken
+        message: "user registered successfully",
+        data: {
+            user: {
+                name: user.name,
+                email: user.email
+            }
+        },
+        accessToken
     })
-});
 
-router.get('/me',async (req,res)=>{
-    const accessToken = req.headers.authorization?.split(" ")[1];
+})
 
-    
+
+/**
+ * @GET /api/auth/me
+ */
+router.get("/me", async (req, res) => {
+
+    const accessToken = req.headers.authorization?.split(" ")[ 1 ]
+
+    if (!accessToken) {
+        return res.status(401).json({
+            message: "Unauthorized, access token not found",
+        })
+    }
+
     try {
-        const decoded = verifyAccessToken(accessToken);
-        const user = await userModel.findById(decoded.id);
-        console.log(user)
+
+        const decoded = verifyAccessToken(accessToken)
+
+        const user = await userModel.findById(decoded.id)
+
         res.status(200).json({
-            message:"user fetched successfully",
-            data:{
-                user:{
-                    name:user.name,
-                    email:user.email
+            message: "user fetched successfully",
+            data: {
+                user: {
+                    name: user.name,
+                    email: user.email
                 }
             }
         })
 
-    } catch (error) {
+    } catch (err) {
         return res.status(401).json({
-            message:"Unautorised,Invalid or access token is expired ",
-            error:error
+            message: "Unauthorized, Invalid or expired access token",
         })
     }
+
+
 })
 
-router.post('/refresh',async (req,res)=>{
-    const refreshToken = req.cookies.refreshToken;
 
-    if(!refreshToken){
+/**
+ * @POST /api/auth/refresh
+ */
+router.post("/refresh", async (req, res) => {
+    const refreshToken = req.cookies.refreshToken
+
+    if (!refreshToken) {
         return res.status(401).json({
-            message:"Unauthorised, refresh token not found"
+            message: "Unauthorized, refresh token not found",
         })
-    };
+    }
+
     try {
-        
-        const decoded =await verifyRefreshToken(refreshToken);
 
-        const user = await userModel.findById(decoded.id);
+        const decoded =  verifyRefreshToken(refreshToken)
 
-        if(refreshToken !== user.refreshToken){
+        const user = await userModel.findById(decoded.id)
 
-            // eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMzQ2YjUyNTJjOGVmMWEwMzcyNzcxZiIsImlhdCI6MTc5ODU5NzQ1OSwiZXhwIjoxNzk5MjAyMjU5fQ.DJLaSQzfOdyhRZQ_Atp9BLPIoqq-8i1aF8QWLcPpJxQ
-            
-            user.refreshToken = null;
+        if (refreshToken !== user.refreshToken) {
+
+            user.refreshToken = null
             await user.save()
 
             return res.status(401).json({
-                message:"Unauthorised,refresh token mismatch!"
+                message: "Unauthorized, refresh token mismatch",
             })
         }
 
-        const {accessToken,refreshToken:newRefreshToken} =await generateTokens({userId:user.id});
+        const { accessToken, refreshToken: newRefreshToken } = generateTokens({ userId: user._id })
 
-        res.cookie("refreshToken",newRefreshToken,{httpOnly:true});
+        res.cookie("refreshToken", newRefreshToken, { httpOnly: true })
 
-        user.refreshToken =newRefreshToken;
-        await user.save();
+        user.refreshToken = newRefreshToken
+        await user.save()
 
         res.status(200).json({
-            message:"Tokens Refreshed successfully",
-            accessToken:accessToken
-            
-          })
-
-         } catch (error) {
-             return res.status(401).json({
-            message:"Unauthorised,Invlaid Refresh token",
-            error:error
+            message: "Tokens refreshed successfully",
+            accessToken
         })
     }
-
-
+    catch (err) {
+        return res.status(401).json({
+            message: "Unauthorized, Invalid or expired refresh token",
+        })
+    }
 })
-
 
 
 export default router;
